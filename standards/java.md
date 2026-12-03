@@ -4,10 +4,32 @@
 
 ## 模块与职责
 
-- **JAVA-01 MUST** 按业务模块组织，再按controller/service/repository/policy/model/dto/adapter/job/config等实际职责分包；测试与职责包对应。不创建空层，不为改包批量扩大public。
+- **JAVA-01 MUST** 根包名由项目技术约定显式确定，采用组织和项目业务命名。行程工程示例为 `com.hbc.itinerary`。模板与分层命令从实际项目配置读取包名。业务代码先按领域模块组织，每个模块再按实际职责分层。评审规格需记录每个领域模块负责的用例、拥有的数据和向其他模块提供的接口。测试目录与模块归属对应。
 - **JAVA-02 MUST** Controller适配协议/参数/身份并调用用例；Service组织业务、访问范围和事务；Repository处理SQL/映射/分页/锁。Service不执行SQL，Controller不越层调用Repository，Repository不调用业务Service或模型。
-- **JAVA-03 SHOULD** 独立纯规则提取Policy；真正的可替换边界才建接口，不机械建立Service/ServiceImpl。跨模块写入走明确用例入口，禁止业务循环依赖。
+- **JAVA-03 MUST** 跨模块调用经过模块公开的 `api` 或 `contract`，写入由拥有数据的模块用例完成。公开契约避免暴露数据库实体、仓储和外部适配器的类型。禁止业务模块循环依赖。纯业务规则可按需要提取 Policy，可替换边界再添加接口。
 - **JAVA-04 MUST** 数据库事务中不等待模型/长外部HTTP。准备、外调、短事务重验并写入；重验权限、归属、状态和版本，防止过期结果覆盖。
+
+行程工程目录示例：
+
+```text
+com.hbc.itinerary
+├── ItineraryApplication
+├── planning
+│   ├── api              # 其他模块调用的行程规划接口
+│   ├── controller       # 规划 HTTP 协议
+│   ├── service          # 用例、事务和访问范围
+│   ├── model            # 规划实体及业务规则
+│   └── repository       # 规划持久化和查询
+├── pricing
+│   ├── api
+│   ├── service
+│   └── adapter          # 报价依赖的外部系统适配
+└── delivery
+    ├── service
+    └── job              # 交付任务
+```
+
+按业务需要增加 DTO、Policy、配置等包，包和目录跟随职责。通用技术组件有明确的职责与引用范围。新旧模块切换要写明兼容方式。禁止在业务根下按照 Controller、Service、Repository 横向汇总所有领域业务代码。
 
 ## 编码与契约
 

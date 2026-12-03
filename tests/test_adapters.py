@@ -31,6 +31,44 @@ class JavaAdapterTests(unittest.TestCase):
             subprocess.run(['javac','-d',str(classes),*map(str,src.rglob('*.java'))],check=True,capture_output=True)
             self.assertTrue(tool.check(classes,'com.example'))
 
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('jdeps'), 'JDK unavailable; not counted as verified')
+    def test_itinerary_module_mode_accepts_contracts_and_rejects_internal_or_flat_packages(self):
+        tool = load('java-spring', 'check_layers')
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sources, classes = root / 'src', root / 'classes'
+
+            def java(package, declaration):
+                folder = sources.joinpath(*package.split('.'))
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / (declaration.split()[2] + '.java')
+                path.write_text(f'package {package}; {declaration}')
+
+            def compile_sources():
+                subprocess.run(['javac', '-d', str(classes), *map(str, sources.rglob('*.java'))],
+                               check=True, capture_output=True)
+
+            java('com.hbc.itinerary', 'public class ItineraryApplication {}')
+            java('com.hbc.itinerary.pricing.api', 'public class Quote {}')
+            java('com.hbc.itinerary.pricing.repository', 'public class PriceStore {}')
+            java('com.hbc.itinerary.planning.service',
+                 'public class Planner { com.hbc.itinerary.pricing.api.Quote quote; }')
+            compile_sources()
+            modules = ('planning', 'pricing')
+            self.assertEqual([], tool.check(classes, 'com.hbc.itinerary', modules=modules))
+
+            java('com.hbc.itinerary.planning.service',
+                 'public class Planner { com.hbc.itinerary.pricing.repository.PriceStore store; }')
+            java('com.hbc.itinerary.service', 'public class Unassigned {}')
+            compile_sources()
+            errors = tool.check(classes, 'com.hbc.itinerary', modules=modules)
+            self.assertTrue(any('cross-module dependencies must target api or contract' in error for error in errors))
+            self.assertTrue(any('Unassigned.class' in error for error in errors))
+            self.assertTrue(any('delivery' in error for error in
+                                tool.check(classes, 'com.hbc.itinerary', modules=(*modules, 'delivery'))))
+            with self.assertRaises(ValueError):
+                tool.check(classes, 'com.hbc.itinerary', modules=('service',))
+
     def test_absent_classes_cannot_pass(self):
         with self.assertRaises(ValueError):load('java-spring','check_layers').check('/does/not/exist','com.example')
 
